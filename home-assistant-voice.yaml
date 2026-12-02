@@ -229,6 +229,20 @@ globals:
     restore_value: no
     initial_value: 'false'
 
+number:
+  - platform: template
+    id: dialog_idle_timeout_seconds
+    name: Dialog idle timeout
+    icon: "mdi:timer-outline"
+    entity_category: config
+    unit_of_measurement: "s"
+    min_value: 2
+    max_value: 30
+    step: 1
+    initial_value: 5
+    optimistic: true
+    restore_value: true
+
 switch:
   # This is the master mute switch. It is exposed to Home Assistant. The user can only turn it on and off if the hardware switch is off. (The hardware switch overrides the software one)
   - platform: template
@@ -1397,7 +1411,7 @@ script:
   - id: dialog_idle_timeout
     mode: restart
     then:
-      - delay: 5s
+      - delay: !lambda return (uint32_t) (id(dialog_idle_timeout_seconds).state * 1000);
       - if:
           condition:
             lambda: return id(dialog_session_active);

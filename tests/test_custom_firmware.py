@@ -83,7 +83,7 @@ class CustomFirmwareContractTest(unittest.TestCase):
             "id: dialog_session_timeout",
             "id: dialog_idle_timeout",
             "delay: 10min",
-            "delay: 5s",
+            "id: dialog_idle_timeout_seconds",
             "id(dialog_turn_count) >= 20",
             "voice_assistant.start_continuous:",
             "Ignoring wake word during active dialog (barge-in disabled)",
@@ -92,6 +92,17 @@ class CustomFirmwareContractTest(unittest.TestCase):
 
     def test_idle_timeout_is_rearmed_and_stopped_once_on_every_exit_path(self) -> None:
         self.assertEqual(CONFIG.count("- script.execute: dialog_idle_timeout"), 2)
+        for event, next_event, state in (
+            ("on_idle", "on_listening", "follow_up"),
+            ("on_listening", "on_stt_vad_start", "waiting"),
+        ):
+            section = CONFIG.split(f"  {event}:\n", 1)[1].split(
+                f"  {next_event}:", 1
+            )[0]
+            self.assertIn("lambda: return id(dialog_session_active);", section)
+            self.assertLess(section.index(f'state: "{state}"'), section.index(
+                "- script.execute: dialog_idle_timeout"
+            ))
         vad_start = CONFIG.split("  on_stt_vad_start:\n", 1)[1].split(
             "  on_stt_vad_end:", 1
         )[0]
@@ -113,11 +124,36 @@ class CustomFirmwareContractTest(unittest.TestCase):
         self.assertIn("id: end_dialog_session", session_timeout)
         self.assertIn("idle_timeout: false", session_timeout)
 
+    def test_idle_timeout_number_is_persistent_and_used_in_seconds(self) -> None:
+        number = CONFIG.split("number:\n", 1)[1].split("\nswitch:\n", 1)[0]
+        for expected in (
+            "- platform: template",
+            "id: dialog_idle_timeout_seconds",
+            "name: Dialog idle timeout",
+            'unit_of_measurement: "s"',
+            "entity_category: config",
+            "min_value: 2",
+            "max_value: 30",
+            "step: 1",
+            "initial_value: 5",
+            "optimistic: true",
+            "restore_value: true",
+        ):
+            self.assertIn(expected, number)
+        timeout = CONFIG.split("  - id: dialog_idle_timeout\n", 1)[1].split(
+            "\n  - id: ", 1
+        )[0]
+        self.assertIn(
+            "- delay: !lambda return (uint32_t) (id(dialog_idle_timeout_seconds).state * 1000);",
+            timeout,
+        )
+        self.assertIn("mode: restart", timeout)
+        self.assertIn("lambda: return id(dialog_session_active);", timeout)
+
     def test_idle_timeout_tone_is_local_and_timeout_only(self) -> None:
         timeout = CONFIG.split("  - id: dialog_idle_timeout\n", 1)[1].split(
             "\n  - id: ", 1
         )[0]
-        self.assertIn("- delay: 5s", timeout)
         self.assertIn("idle_timeout: true", timeout)
 
         end_session = CONFIG.split("  - id: end_dialog_session\n", 1)[1].split(
