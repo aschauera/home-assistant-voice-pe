@@ -259,9 +259,30 @@ class CustomFirmwareContractTest(unittest.TestCase):
         self.assertIn("id(dialog_session_active)", CONFIG)
         self.assertIn('sound_file: "remote_ack_einen_moment"', CONFIG)
 
-    def test_vendored_cpp_matches_reviewed_upstream_commit(self) -> None:
+    def test_assist_tts_sets_player_volume_before_playback(self) -> None:
+        component = (ROOT / "custom_components/voice_assistant/voice_assistant.cpp").read_text(
+            encoding="utf-8"
+        )
+        streaming = component.split("case api::enums::VOICE_ASSISTANT_INTENT_PROGRESS:", 1)[
+            1
+        ].split("case api::enums::VOICE_ASSISTANT_INTENT_END:", 1)[0]
+        non_streaming = component.split("case api::enums::VOICE_ASSISTANT_TTS_END:", 1)[
+            1
+        ].split("case api::enums::VOICE_ASSISTANT_RUN_END:", 1)[0]
+        for event, url in ((streaming, "this->tts_response_url_"), (non_streaming, "url")):
+            volume = "this->media_player_->make_call().set_volume(1.0f).perform();"
+            play = f"this->media_player_->make_call().set_media_url({url}).set_announcement(true).perform();"
+            self.assertEqual(event.count(volume), 1)
+            self.assertEqual(event.count(play), 1)
+            self.assertLess(event.index(volume), event.index(play))
+            self.assertIn("if (this->media_player_->volume != 1.0f)", event)
+        self.assertIn("!this->started_streaming_tts_", non_streaming)
+        self.assertEqual(component.count("set_volume(1.0f)"), 2)
+        self.assertIn("volume_max: 0.85", CONFIG)
+
+    def test_vendored_cpp_matches_reviewed_snapshot(self) -> None:
         expected = {
-            "voice_assistant.cpp": "9972e4e99cd3533c02dfee34dd55c0635df041ce110dfc1509ea9f0ac14a77ef",
+            "voice_assistant.cpp": "fd93d3b5536d68a9fdc970b1238a514c0fd6eea23733d0a961b84ac36f03253a",
             "voice_assistant.h": "3712f58b5cb4bcd969026a722b13887273bec4bd24de1072b1f411ef5af4573a",
         }
         component = ROOT / "custom_components/voice_assistant"

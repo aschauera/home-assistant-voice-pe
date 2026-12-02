@@ -856,6 +856,8 @@ void VoiceAssistant::on_event(const api::VoiceAssistantEventResponse &msg) {
           if ((arg.name == "tts_start_streaming") && (arg.value == "1") && !this->tts_response_url_.empty()) {
             this->media_player_response_state_ = MediaPlayerResponseState::URL_SENT;
 
+            if (this->media_player_->volume != 1.0f)
+              this->media_player_->make_call().set_volume(1.0f).perform();
             this->media_player_->make_call().set_media_url(this->tts_response_url_).set_announcement(true).perform();
 
             this->started_streaming_tts_ = true;
@@ -925,6 +927,8 @@ void VoiceAssistant::on_event(const api::VoiceAssistantEventResponse &msg) {
         if ((this->media_player_ != nullptr) && (!this->started_streaming_tts_)) {
           this->media_player_response_state_ = MediaPlayerResponseState::URL_SENT;
 
+          if (this->media_player_->volume != 1.0f)
+            this->media_player_->make_call().set_volume(1.0f).perform();
           this->media_player_->make_call().set_media_url(url).set_announcement(true).perform();
 
           this->start_playback_timeout_(this->tts_playback_start_timeout_);
