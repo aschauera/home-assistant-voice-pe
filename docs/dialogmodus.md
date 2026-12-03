@@ -28,16 +28,24 @@ Eine Session endet bei einem der folgenden Ereignisse:
 - Hardware- oder Software-Mute,
 - Verlust der Home-Assistant-Verbindung,
 - Voice-Assistant-Fehler,
-- fünf Sekunden ohne Sprachbeginn, während das Gerät auf eine Frage wartet,
+- Ablauf des Leerlauf-Timeouts ohne Sprachbeginn, während das Gerät auf eine
+  Frage wartet,
 - zehn Minuten Gesamtlaufzeit,
 - nach der vollständig gesprochenen zwanzigsten Antwort.
 
-Der 5-Sekunden-Leerlauf-Timer startet, sobald die Pipeline auf eine Frage
-wartet, und wird nach jeder Antwort neu gestartet. Beim ersten VAD-Sprachbeginn
-wird er sofort gestoppt; während Verarbeitung, Remote-ACK, TTS, Ende und Fehler
-läuft er nicht. Das Zehn-Minuten-Limit gilt für die gesamte Session und wird
-durch Folgeturns nicht verlängert. Der Leerlauf-Timer wird auf allen normalen
-und Fehler-Exit-Pfaden gestoppt.
+Die ESPHome-Number-Entität `Dialog idle timeout` ist in Home Assistant unter den
+Geräteeinstellungen verfügbar. Sie erlaubt 2 bis 30 Sekunden in Schritten von
+einer Sekunde und bleibt über Neustarts erhalten. Der Standardwert beträgt
+5 Sekunden. Eine Änderung, zum Beispiel auf 10 Sekunden, gilt ohne Neubuild
+beim nächsten Start des Wartetimers; ein bereits laufender Timer bleibt
+unverändert.
+
+Der Leerlauf-Timer startet, sobald die Pipeline auf eine Frage wartet, und wird
+nach jeder Antwort neu gestartet. Beim ersten VAD-Sprachbeginn wird er sofort
+gestoppt; während Verarbeitung, Remote-ACK, TTS, Ende und Fehler läuft er nicht.
+Das Zehn-Minuten-Limit gilt für die gesamte Session und wird durch Folgeturns
+nicht verlängert. Der Leerlauf-Timer wird auf allen normalen und Fehler-Exit-
+Pfaden gestoppt.
 
 Nur ein reiner Exit-Befehl wird nach Normalisierung erkannt: Groß-/Kleinschreibung,
 äußere Leerzeichen und Satzzeichen spielen keine Rolle; zusätzliche Wörter oder
@@ -54,7 +62,19 @@ bestehende einzelne orangefarbene Abschlussimpuls und der Zustand wechselt zu
 Wiedergabe wartet begrenzt auf den lokalen Player, damit ein Audiofehler den
 Übergang in Idle nicht blockiert. Manuelle Exits und Fehlerpfade spielen den
 Timeout-Ton nicht; Fehler bleiben rot. Remote-ACK und normale TTS-Antworten
-bleiben unverändert.
+bleiben in ihrer Reihenfolge unverändert.
+
+## Lautstärke der Assist-Antworten
+
+Unmittelbar vor jeder normalen Assist-TTS-Antwort setzt die Firmware den
+lokalen Media Player auf seine höchste einstellbare Lautstufe. ESPHome bildet
+diese auf das konfigurierte sichere `volume_max` ab (derzeit `0.85`); die
+Obergrenze wird nicht überschritten. Dies gilt für gestreamte und nicht
+gestreamte Antworten, auch außerhalb des Dialogmodus. Die Einstellung bleibt
+danach für den gesamten Media Player bestehen und kann daher spätere Medien
+und lokale Töne beeinflussen. Eine bestehende Stummschaltung wird nicht
+aufgehoben. Remote-ACKs, Timer und lokale Fehler- oder Timeout-Töne lösen die
+Lautstärkeanpassung nicht selbst aus.
 
 ## Dialogzustände und LED-Anzeigen
 
@@ -133,8 +153,9 @@ lösen daher keine Bestätigung aus.
 
 ESPHome 2026.10.0 enthält noch den bekannten Playback-Start-Race aus
 `esphome/home-assistant-voice-pe#621`. Deshalb vendort dieses Repository eine
-immutable Kopie der ESPHome-Komponente `voice_assistant` aus PR `#19408`,
-Commit `04caa3846f3e94b51dd2de3ca25c5d935aa992da`.
+lokale Kopie der ESPHome-Komponente `voice_assistant` auf Basis von PR
+`#19408`, Commit `04caa3846f3e94b51dd2de3ca25c5d935aa992da`, mit den
+dokumentierten lokalen Anpassungen.
 
 Die Komponente:
 
@@ -182,8 +203,9 @@ Die Custom Firmware deaktiviert weiterhin den offiziellen HTTP-Updater. OTA
 Release-Build und Asset-Check, ein bekannt gutes OTA-Rollback-Image und der
 offizielle USB-Recovery-Pfad geprüft sein.
 
-Der Timeout-Ton und die STT-Normalisierung sind mit Contract-Tests geprüft,
-aber noch **nicht hardwarevalidiert**. Zu prüfen sind insbesondere die
+Der Timeout-Ton, die STT-Normalisierung, die Lautstärkeanpassung und der
+einstellbare Timeout sind mit Contract-Tests geprüft, aber noch **nicht
+hardwarevalidiert**. Zu prüfen sind insbesondere die
 Unterstützung des WAV-Artefakts im lokalen Audio-Pfad, die hörbare Lautstärke,
 einmalige Wiedergabe ohne Abschneiden sowie das Zusammenspiel mit dem
 orangefarbenen Impuls. Bei Problemen nach einer ausdrücklich freigegebenen
