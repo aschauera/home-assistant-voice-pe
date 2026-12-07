@@ -103,7 +103,6 @@ class CustomFirmwareContractTest(unittest.TestCase):
         self.assertIn("id(dialog_session_generation)++", start)
         self.assertIn("id(dialog_turn_count) = 0", start)
         self.assertEqual(4, start.count("random_uint32()"))
-        self.assertIn('id(dialog_discard_result).publish_state("0")', start)
         for section in (
             start,
             CONFIG.split("  - id: end_dialog_session\n", 1)[1].split("\n  - id: ", 1)[0],
@@ -119,24 +118,15 @@ class CustomFirmwareContractTest(unittest.TestCase):
         self.assertIn("std::to_string(id(dialog_turn_count))", vad)
         self.assertIn("id(dialog_session_nonce)", vad)
 
-    def test_silent_dialog_end_requires_matching_follow_up_marker(self) -> None:
-        action = CONFIG.split("    - action: dialog_discard_follow_up\n", 1)[1].split(
-            "  on_client_connected:", 1
-        )[0]
-        for expected in (
-            "marker: string",
-            "id(dialog_session_active)",
-            "id(dialog_turn_count) >= 2",
-            "id(dialog_session_nonce)",
-            "id(dialog_turn_marker).state == marker",
-            "id: end_dialog_session",
-            "idle_timeout: false",
-            "id(dialog_discard_result).publish_state(marker)",
+    def test_no_unfenced_discard_action_or_success_receipt_is_exposed(self) -> None:
+        # Until the coupled transaction exists, no late, duplicate or replayed
+        # request can stop any turn, including after a timeout or restart.
+        for unsafe in (
+            "action: dialog_discard_follow_up",
+            "id: dialog_discard_result",
+            "id(dialog_discard_result)",
         ):
-            self.assertIn(expected, action)
-        self.assertLess(action.index("idle_timeout: false"), action.index(
-            "id(dialog_discard_result).publish_state(marker)"
-        ))
+            self.assertFalse(unsafe in CONFIG, unsafe)
 
     def test_idle_timeout_is_rearmed_and_stopped_once_on_every_exit_path(self) -> None:
         self.assertEqual(CONFIG.count("- script.execute: dialog_idle_timeout"), 2)
@@ -217,7 +207,7 @@ class CustomFirmwareContractTest(unittest.TestCase):
         )
         self.assertIn("timeout: 1s", end_session)
         self.assertEqual(CONFIG.count("idle_timeout: true"), 1)
-        self.assertEqual(CONFIG.count("idle_timeout: false"), 9)
+        self.assertEqual(CONFIG.count("idle_timeout: false"), 8)
 
         failure = CONFIG.split("  - id: fail_dialog_session\n", 1)[1].split(
             "\n  - id: ", 1

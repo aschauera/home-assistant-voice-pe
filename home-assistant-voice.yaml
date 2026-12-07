@@ -46,9 +46,7 @@ esphome:
   on_boot:
     priority: 375
     then:
-      - lambda: |-
-          id(dialog_turn_marker).publish_state("0");
-          id(dialog_discard_result).publish_state("0");
+      - lambda: id(dialog_turn_marker).publish_state("0");
       # Run the script to refresh the LED status
       - script.execute: control_leds
       - delay: 1s
@@ -127,26 +125,6 @@ api:
               lambda: return id(dialog_session_active) && !id(master_mute_switch).state;
             then:
               - script.execute: play_dialog_remote_ack
-    - action: dialog_discard_follow_up
-      description: Silently end the dialog only for the matching follow-up turn
-      variables:
-        marker: string
-      then:
-        - if:
-            condition:
-              lambda: |-
-                return id(dialog_session_active) && id(dialog_turn_count) >= 2 &&
-                       id(dialog_session_generation) != 4294967295U &&
-                       id(dialog_turn_count) < 255 &&
-                       marker == "v1/" + id(dialog_session_nonce) + "/" +
-                                     std::to_string(id(dialog_session_generation)) + "/" +
-                                     std::to_string(id(dialog_turn_count)) &&
-                       id(dialog_turn_marker).state == marker;
-            then:
-              - script.execute:
-                  id: end_dialog_session
-                  idle_timeout: false
-              - lambda: id(dialog_discard_result).publish_state(marker);
   on_client_connected:
     - script.execute: control_leds
   on_client_disconnected:
@@ -1228,11 +1206,6 @@ power_supply:
 
 text_sensor:
   - platform: template
-    id: dialog_discard_result
-    name: Dialog discard result
-    entity_category: diagnostic
-    update_interval: never
-  - platform: template
     id: dialog_turn_marker
     name: Dialog turn marker
     entity_category: diagnostic
@@ -1342,7 +1315,6 @@ script:
                     std::to_string(random_uint32()) + "-" + std::to_string(random_uint32()) + "-" +
                     std::to_string(random_uint32()) + "-" + std::to_string(random_uint32());
                 id(dialog_turn_marker).publish_state("0");
-                id(dialog_discard_result).publish_state("0");
             - script.stop: dialog_idle_timeout
             - text_sensor.template.publish:
                 id: dialog_state
