@@ -47,7 +47,7 @@ class CustomFirmwareContractTest(unittest.TestCase):
                     "python3",
                     str(ROOT / "scripts/package_firmware_release.py"),
                     "--tag",
-                    "v1.4.5-dev",
+                    "v1.4.5",
                     "--commit",
                     "0" * 40,
                     "--output",
@@ -61,8 +61,8 @@ class CustomFirmwareContractTest(unittest.TestCase):
                 (output / "firmware-release.json").read_text(encoding="utf-8")
             )
             self.assertEqual("2026.10.0", metadata["esphome_version"])
-            self.assertEqual("v1.4.5-dev", metadata["tag"])
-            self.assertEqual("1.4.5-dev", metadata["project_version"])
+            self.assertEqual("v1.4.5", metadata["tag"])
+            self.assertEqual("1.4.5", metadata["project_version"])
             for name in (
                 "home-assistant-voice.yaml",
                 "home-assistant-voice.factory.yaml",
@@ -359,7 +359,7 @@ class CustomFirmwareContractTest(unittest.TestCase):
         self.assertIn("entity_category: diagnostic", CONFIG)
         self.assertIn("buffer_duration: 300ms", CONFIG)
         for name in ("home-assistant-voice.factory.yaml", "home-assistant-voice.8mb.yaml"):
-            self.assertIn("version: 1.4.5-dev", (ROOT / name).read_text(encoding="utf-8"))
+            self.assertIn("version: 1.4.5", (ROOT / name).read_text(encoding="utf-8"))
         for name in ("AGENTS.md", "README.md", "docs/release-pairing.md", "docs/ota-flashing.md"):
             self.assertIn("1.4.4", (ROOT / name).read_text(encoding="utf-8"))
             self.assertIn("v1.4.4", (ROOT / name).read_text(encoding="utf-8"))
