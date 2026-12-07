@@ -47,7 +47,7 @@ class CustomFirmwareContractTest(unittest.TestCase):
                     "python3",
                     str(ROOT / "scripts/package_firmware_release.py"),
                     "--tag",
-                    "v1.4.4",
+                    "v1.4.5-dev",
                     "--commit",
                     "0" * 40,
                     "--output",
@@ -61,7 +61,8 @@ class CustomFirmwareContractTest(unittest.TestCase):
                 (output / "firmware-release.json").read_text(encoding="utf-8")
             )
             self.assertEqual("2026.10.0", metadata["esphome_version"])
-            self.assertEqual("v1.4.4", metadata["tag"])
+            self.assertEqual("v1.4.5-dev", metadata["tag"])
+            self.assertEqual("1.4.5-dev", metadata["project_version"])
             for name in (
                 "home-assistant-voice.yaml",
                 "home-assistant-voice.factory.yaml",
@@ -89,6 +90,125 @@ class CustomFirmwareContractTest(unittest.TestCase):
             "Ignoring wake word during active dialog (barge-in disabled)",
         ):
             self.assertIn(expected, CONFIG)
+
+    def test_follow_up_marker_is_scoped_to_a_processing_turn(self) -> None:
+        sensor = CONFIG.split("    id: dialog_turn_marker\n", 1)[1].split(
+            "\nsensor:\n", 1
+        )[0]
+        self.assertIn("name: Dialog turn marker", sensor)
+        self.assertIn("update_interval: never", sensor)
+        start = CONFIG.split("  - id: start_dialog_session\n", 1)[1].split(
+            "\n  - id: ", 1
+        )[0]
+        self.assertIn("id(dialog_session_generation)++", start)
+        self.assertIn("id(dialog_turn_count) = 0", start)
+        self.assertEqual(4, start.count("random_uint32()"))
+        for section in (
+            start,
+            CONFIG.split("  - id: end_dialog_session\n", 1)[1].split("\n  - id: ", 1)[0],
+            CONFIG.split("  - id: fail_dialog_session\n", 1)[1].split("\n  - id: ", 1)[0],
+            CONFIG.split("  on_start:\n", 1)[1].split("  on_idle:", 1)[0],
+            CONFIG.split("  on_end:\n", 1)[1].split("  on_timer_finished:", 1)[0],
+        ):
+            self.assertIn('id(dialog_turn_marker).publish_state("0")', section)
+        vad = CONFIG.split("  on_stt_vad_end:\n", 1)[1].split("  on_stt_end:", 1)[0]
+        self.assertIn("lambda: return id(dialog_session_active);", vad)
+        self.assertLess(vad.index("id(dialog_turn_count)++"), vad.index('\"v1/\"'))
+        self.assertIn("id(dialog_session_generation) != 4294967295U", vad)
+        self.assertIn("std::to_string(id(dialog_turn_count))", vad)
+        self.assertIn("id(dialog_session_nonce)", vad)
+
+    def test_discard_action_guard_and_silent_end(self) -> None:
+        action = CONFIG.split("    - action: dialog_discard_follow_up\n", 1)[1].split(
+            "  on_client_connected:", 1
+        )[0]
+        guard = action.split("lambda: |-\n", 1)[1].split("            then:", 1)[0]
+        expression = " ".join(line.strip() for line in guard.splitlines())
+        self.assertTrue(expression.startswith("return ") and expression.endswith(";"))
+        expression = expression[7:-1]
+        substitutions = {
+            "id(dialog_session_active)": "active",
+            "id(dialog_turn_count)": "index",
+            "id(dialog_session_generation)": "generation",
+            "id(dialog_session_nonce)": "nonce",
+            "id(dialog_turn_marker).state": "current",
+            "std::to_string(generation)": "str(generation)",
+            "std::to_string(index)": "str(index)",
+            "4294967295U": "4294967295",
+            "&&": " and ",
+        }
+        for source, target in substitutions.items():
+            expression = expression.replace(source, target)
+        nonce = "1-2-3-4"
+        marker = f"v1/{nonce}/1/2"
+        cases = (
+            (True, 1, 1, nonce, f"v1/{nonce}/1/1", f"v1/{nonce}/1/1", False),
+            (True, 2, 1, nonce, marker, marker, True),
+            (True, 3, 1, nonce, f"v1/{nonce}/1/3", f"v1/{nonce}/1/3", True),
+            (False, 2, 1, nonce, marker, marker, False),
+            (False, 0, 1, nonce, "0", marker, False),
+            (True, 2, 1, nonce, marker, "wrong", False),
+            (True, 2, 2, nonce, f"v1/{nonce}/2/2", marker, False),
+            (True, 2, 1, "new", "v1/new/1/2", marker, False),
+            (True, 2, 4294967295, nonce, marker, marker, False),
+            (True, 255, 1, nonce, marker, marker, False),
+            (True, 2, 1, nonce, "0", marker, False),
+        )
+        for active, index, generation, nonce, current, marker, expected in cases:
+            with self.subTest(active=active, index=index, current=current, marker=marker):
+                actual = eval(expression, {"__builtins__": {}, "str": str}, locals())
+                self.assertEqual(expected, actual)
+        self.assertIn("id: end_dialog_session", action)
+        self.assertIn("idle_timeout: false", action)
+        end = CONFIG.split("  - id: end_dialog_session\n", 1)[1].split("\n  - id: ", 1)[0]
+        self.assertLess(end.index("id(dialog_session_active) = false"), end.index(
+            "- voice_assistant.stop:"
+        ))
+        self.assertIn('id(dialog_turn_marker).publish_state("0")', end)
+        self.assertLess(action.index("idle_timeout: false"), action.index(
+            "id(dialog_discard_result).publish_state(marker)"
+        ))
+
+    def test_marker_and_result_reset_at_boundaries(self) -> None:
+        boundaries = (
+            CONFIG.split("  on_boot:\n", 1)[1].split("\nesp32:", 1)[0],
+            *(CONFIG.split(f"  - id: {script}\n", 1)[1].split("\n  - id: ", 1)[0]
+              for script in ("start_dialog_session", "end_dialog_session", "fail_dialog_session")),
+            CONFIG.split("voice_assistant:\n  id: va\n", 1)[1].split("  on_error:", 1)[0].split(
+                "  on_client_disconnected:", 1
+            )[1],
+            *(CONFIG.split(f"  {event}:\n", 1)[1].split(f"  {next_event}:", 1)[0]
+              for event, next_event in (("on_error", "on_start"), ("on_start", "on_idle"),
+                                        ("on_end", "on_timer_finished"))),
+        )
+        for boundary in boundaries:
+            for sensor in ("dialog_turn_marker", "dialog_discard_result"):
+                self.assertIn(f'id({sensor}).publish_state("0")', boundary)
+
+    def test_existing_pipeline_events_do_not_prove_turn_and_transcript_binding(self) -> None:
+        component = (ROOT / "custom_components/voice_assistant/voice_assistant.cpp").read_text(
+            encoding="utf-8"
+        )
+        start = component.split("case api::enums::VOICE_ASSISTANT_RUN_START:", 1)[1].split(
+            "case api::enums::VOICE_ASSISTANT_WAKE_WORD_START:", 1
+        )[0]
+        stt = component.split("case api::enums::VOICE_ASSISTANT_STT_END:", 1)[1].split(
+            "case api::enums::VOICE_ASSISTANT_INTENT_START:", 1
+        )[0]
+        self.assertNotIn("run_id", start)
+        self.assertIn('arg.name == "text"', stt)
+        self.assertIn("text.resize(497)", stt)
+        self.assertNotIn("run_id", stt)
+
+    def test_best_effort_limitations_and_default_are_documented(self) -> None:
+        for expected in (
+            "Best-Effort",
+            "followUpFilter: off",
+            "Pipeline-Run-ID",
+            "verspätet",
+            "Hardwarevalidierung",
+        ):
+            self.assertIn(expected, DOC)
 
     def test_idle_timeout_is_rearmed_and_stopped_once_on_every_exit_path(self) -> None:
         self.assertEqual(CONFIG.count("- script.execute: dialog_idle_timeout"), 2)
@@ -169,7 +289,7 @@ class CustomFirmwareContractTest(unittest.TestCase):
         )
         self.assertIn("timeout: 1s", end_session)
         self.assertEqual(CONFIG.count("idle_timeout: true"), 1)
-        self.assertEqual(CONFIG.count("idle_timeout: false"), 8)
+        self.assertEqual(CONFIG.count("idle_timeout: false"), 9)
 
         failure = CONFIG.split("  - id: fail_dialog_session\n", 1)[1].split(
             "\n  - id: ", 1
@@ -239,7 +359,7 @@ class CustomFirmwareContractTest(unittest.TestCase):
         self.assertIn("entity_category: diagnostic", CONFIG)
         self.assertIn("buffer_duration: 300ms", CONFIG)
         for name in ("home-assistant-voice.factory.yaml", "home-assistant-voice.8mb.yaml"):
-            self.assertIn("version: 1.4.4", (ROOT / name).read_text(encoding="utf-8"))
+            self.assertIn("version: 1.4.5-dev", (ROOT / name).read_text(encoding="utf-8"))
         for name in ("AGENTS.md", "README.md", "docs/release-pairing.md", "docs/ota-flashing.md"):
             self.assertIn("1.4.4", (ROOT / name).read_text(encoding="utf-8"))
             self.assertIn("v1.4.4", (ROOT / name).read_text(encoding="utf-8"))

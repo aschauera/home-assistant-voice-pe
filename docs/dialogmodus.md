@@ -149,6 +149,61 @@ Für die Nanobot-Integration bedeutet das:
 Lokale Home-Assistant-Aktionen erreichen `conversation.nanobot` nicht und
 lösen daher keine Bestätigung aus.
 
+## Vertrag für wake-freie Follow-up-Filterung
+
+Die Entwicklungsversion `1.4.5-dev` veröffentlicht den Diagnosetextsensor
+`Dialog turn marker` des ESPHome-Geräts. `0` bedeutet neutral oder unbekannt.
+Während der Verarbeitung eines VAD-Turns lautet der Wert
+`v1/<Sessionnonce>/<Sessiongeneration>/<Turnindex>`: Index `1` ist der initiale
+Wake-Turn, Index `2` und höher sind mögliche wake-freie Folgeturns. Die Nonce
+besteht aus vier zufälligen 32-Bit-Werten und wird bei Sessionstart neu erzeugt,
+um Kollisionen auch nach Neustarts unwahrscheinlich zu machen. Die Generation
+steigt bei jedem Sessionstart, der Index bei `on_stt_vad_end`. Vor jedem Assist-Lauf,
+bei dessen Ende sowie bei Sessionstart, normalem Ende, Fehler und Neustart wird
+`0` veröffentlicht. Über Neustarts wird nichts wiederhergestellt; bei
+Überlauf bleibt der Marker neutral. Ein leerer, unbekannter oder nicht
+verfügbarer Zustand ist ebenfalls neutral.
+
+Die Bridge liest den Marker ausschließlich vom ESPHome-Gerät des aktiven
+Satelliten und ruft dort `dialog_discard_follow_up` mit dem unveränderten
+Parameter `marker` auf. Die Firmware akzeptiert nur eine aktive Session, einen
+Index ab `2` und den exakt aktuellen Marker einschließlich Nonce und
+Generation. Index `1`, `0`, Überlauf und veraltete oder falsche Marker werden
+ignoriert. Beim akzeptierten Aufruf wird die Session sofort inaktiv und der
+normale Endpfad ohne Timeout-Ton gestartet; ein doppelter Aufruf kann dieselbe
+Session nicht erneut beenden. Dabei stoppt die Firmware den Continuous-Modus
+und zeigt den normalen orangefarbenen Abschlussimpuls.
+
+Der Textsensor `Dialog discard result` veröffentlicht den akzeptierten Marker,
+nachdem der Endpfad gestartet wurde. `script.execute` wartet nicht auf dessen
+Abschluss: Der Sensor ist **kein Beleg** für das vollständige LED-Ende oder
+eine transaktionsgebundene Bestätigung. Marker und Ergebnis werden bei Boot,
+Sessionstart und -ende, Fehler, Disconnect sowie Anfang und Ende eines
+Assist-Laufs auf `0` zurückgesetzt. Daher kann das Ergebnis nur kurz sichtbar
+sein; fehlende oder verspätete Updates sind nicht als Erfolg zu interpretieren.
+
+Dies ist ein konservativer **Best-Effort**-Vertrag: Die Schnittstelle bindet
+den Marker nicht unveränderlich an eine HA-Pipeline-Run-ID oder ein
+Transkript. `RUN_START` liefert keine Run-ID, und `STT_END` kürzt lange Texte.
+Asynchrone Sensorwerte, wiederverwendete Conversation-IDs und VAD-Ereignisse
+beweisen keine Laufzuordnung. Eine nach Timeout verspätet eintreffende Aktion
+kann noch wirksam werden, solange ihr Marker aktuell ist; es gibt kein
+Expiry-/Abort-Fence. Bei Neustart, Disconnect, unbekannten, fehlenden oder
+widersprüchlichen Zuständen muss die Bridge fail-open arbeiten und darf einen
+unbestätigten Discard nicht als Erfolg ausgeben.
+
+Die Firmware selbst filtert keine Texte. Die gekoppelte Bridge führt lokale
+Intent-/Sentence-Trigger zuerst aus und entscheidet erst danach und vor
+Remote-ACK und Remote-Anfrage über einen möglichen Discard. Sie muss den
+korrekten Satelliten und Marker konservativ bestimmen; echte Rückfrageantworten
+bleiben erhalten und `Ciao` unverändert. Ohne gültigen Marker oder bei
+unbekanntem Satelliten wird normal weitergeleitet. `followUpFilter: off` bleibt
+Bridge-seitig bis zur gemeinsamen Hardwarevalidierung der Standard. Die
+Bridge- und Pipeline-Tests müssen insbesondere Wake-Turn, lokale Intents,
+Rückfragen, falsche Geräte, späte Aufrufe und verlorene Ergebnisse abdecken.
+Latenz und LED-Verhalten sind ebenfalls gemeinsam auf Hardware zu prüfen;
+der normale LED-Endpfad enthält bereits eine Verzögerung von 300 ms.
+
 ## Schutz gegen TTS-Selbsthören
 
 ESPHome 2026.10.0 enthält noch den bekannten Playback-Start-Race aus
