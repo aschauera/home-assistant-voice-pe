@@ -28,9 +28,10 @@ Veröffentlichungen zunächst Pre-Releases.
 
 Firmware und Bridge werden für den Follow-up-Filter zunächst als `1.4.5-dev`
 entwickelt. Der Firmware-Marker allein filtert keine Anfragen; der gekoppelte
-Bridge-Fix, die eindeutige Zuordnung zum aktuellen Pipeline-Lauf und eine
-ablaufsichere Discard-Transaktion sind erforderlich. Die alte Discard-Aktion
-ist entfernt; bis zum Nachweis des gekoppelten Vertrags bleibt der Filter aus.
+Bridge-Fix nutzt einen konservativen Best-Effort-Vertrag und bleibt bis zur
+gemeinsamen Hardwarevalidierung standardmäßig `off`. Pipeline-/Transkriptbindung
+und Timeout-Fencing sind nicht garantiert; die Grenzen stehen in
+[`dialogmodus.md`](dialogmodus.md).
 Erst nach gemeinsamer Validierung werden beide Projektversionen
 auf `1.4.5` gesetzt und als Paar unter `v1.4.5` veröffentlicht. Die jeweiligen
 Release-Notes verlinken sich direkt über die unveränderlichen Tag-URLs:

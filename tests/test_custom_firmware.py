@@ -146,13 +146,13 @@ class CustomFirmwareContractTest(unittest.TestCase):
             (True, 2, 1, nonce, marker, marker, True),
             (True, 3, 1, nonce, f"v1/{nonce}/1/3", f"v1/{nonce}/1/3", True),
             (False, 2, 1, nonce, marker, marker, False),
-            (True, 2, 1, nonce, marker, "0", False),
+            (False, 0, 1, nonce, "0", marker, False),
             (True, 2, 1, nonce, marker, "wrong", False),
             (True, 2, 2, nonce, f"v1/{nonce}/2/2", marker, False),
             (True, 2, 1, "new", "v1/new/1/2", marker, False),
             (True, 2, 4294967295, nonce, marker, marker, False),
             (True, 255, 1, nonce, marker, marker, False),
-            (True, 2, 1, nonce, marker, "0", False),
+            (True, 2, 1, nonce, "0", marker, False),
         )
         for active, index, generation, nonce, current, marker, expected in cases:
             with self.subTest(active=active, index=index, current=current, marker=marker):
@@ -160,6 +160,11 @@ class CustomFirmwareContractTest(unittest.TestCase):
                 self.assertEqual(expected, actual)
         self.assertIn("id: end_dialog_session", action)
         self.assertIn("idle_timeout: false", action)
+        end = CONFIG.split("  - id: end_dialog_session\n", 1)[1].split("\n  - id: ", 1)[0]
+        self.assertLess(end.index("id(dialog_session_active) = false"), end.index(
+            "- voice_assistant.stop:"
+        ))
+        self.assertIn('id(dialog_turn_marker).publish_state("0")', end)
         self.assertLess(action.index("idle_timeout: false"), action.index(
             "id(dialog_discard_result).publish_state(marker)"
         ))
@@ -194,6 +199,16 @@ class CustomFirmwareContractTest(unittest.TestCase):
         self.assertIn('arg.name == "text"', stt)
         self.assertIn("text.resize(497)", stt)
         self.assertNotIn("run_id", stt)
+
+    def test_best_effort_limitations_and_default_are_documented(self) -> None:
+        for expected in (
+            "Best-Effort",
+            "followUpFilter: off",
+            "Pipeline-Run-ID",
+            "verspätet",
+            "Hardwarevalidierung",
+        ):
+            self.assertIn(expected, DOC)
 
     def test_idle_timeout_is_rearmed_and_stopped_once_on_every_exit_path(self) -> None:
         self.assertEqual(CONFIG.count("- script.execute: dialog_idle_timeout"), 2)
