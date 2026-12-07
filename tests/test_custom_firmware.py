@@ -127,6 +127,35 @@ class CustomFirmwareContractTest(unittest.TestCase):
             "id(dialog_discard_result)",
         ):
             self.assertFalse(unsafe in CONFIG, unsafe)
+        api = CONFIG.split("\napi:\n", 1)[1].split("\nota:\n", 1)[0]
+        self.assertNotIn("id: end_dialog_session", api)
+
+    def test_existing_pipeline_events_do_not_prove_turn_and_transcript_binding(self) -> None:
+        component = (ROOT / "custom_components/voice_assistant/voice_assistant.cpp").read_text(
+            encoding="utf-8"
+        )
+        start = component.split("case api::enums::VOICE_ASSISTANT_RUN_START:", 1)[1].split(
+            "case api::enums::VOICE_ASSISTANT_WAKE_WORD_START:", 1
+        )[0]
+        stt = component.split("case api::enums::VOICE_ASSISTANT_STT_END:", 1)[1].split(
+            "case api::enums::VOICE_ASSISTANT_INTENT_START:", 1
+        )[0]
+        self.assertNotIn("run_id", start)
+        self.assertIn('arg.name == "text"', stt)
+        self.assertIn("text.resize(497)", stt)
+        self.assertNotIn("run_id", stt)
+
+    def test_filter_remains_disabled_until_fenced_transaction_is_implemented(self) -> None:
+        for expected in (
+            "ausschließlich diagnostisch",
+            "followUpFilter: off",
+            "Timeout vor und nach Commit",
+            "Abort/Commit-Rennen",
+            "verlorene Bestätigungen",
+            "wiederverwendete Conversation-ID",
+            "nach Fence/Abort kein späterer Stop",
+        ):
+            self.assertIn(expected, DOC)
 
     def test_idle_timeout_is_rearmed_and_stopped_once_on_every_exit_path(self) -> None:
         self.assertEqual(CONFIG.count("- script.execute: dialog_idle_timeout"), 2)

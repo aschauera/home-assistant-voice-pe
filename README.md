@@ -49,10 +49,11 @@ diesen Hook erst nach erfolglosem Local-Intent-Routing aufrufen; die Firmware
 selbst kann lokal und remote nicht unterscheiden.
 
 Für den geplanten Follow-up-Filter stellt die Firmware den Diagnosesensor
-`Dialog turn marker` und die abgesicherte Aktion `dialog_discard_follow_up`
-bereit. Ein Sensorwert allein beweist nicht, zu welchem Assist-Lauf er gehört.
-Der Bridge-Vertrag verlangt eine eindeutige Laufzuordnung und fail-open bei
-unbekannten, verspäteten oder widersprüchlichen Zuständen.
+`Dialog turn marker` bereit. Er ist rein diagnostisch und beweist nicht, zu
+welchem Assist-Lauf oder Transkript er gehört. Eine Discard-Aktion ist nicht
+verfügbar: Der frühere markerbasierte Aufruf war nicht gegen Timeout und
+verspätete Zustellung abgesichert. Bis zum gekoppelten Transaktionsvertrag
+bleibt der Filter aus; Anfragen werden normal weitergeleitet.
 
 Architektur, Zustandsübergänge, LED-Prioritäten, Integrationsvertrag, Grenzen
 und Rollback sind in [`docs/dialogmodus.md`](docs/dialogmodus.md) dokumentiert.

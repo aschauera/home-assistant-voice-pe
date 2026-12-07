@@ -28,8 +28,10 @@ Veröffentlichungen zunächst Pre-Releases.
 
 Firmware und Bridge werden für den Follow-up-Filter zunächst als `1.4.5-dev`
 entwickelt. Der Firmware-Marker allein filtert keine Anfragen; der gekoppelte
-Bridge-Fix und die eindeutige Zuordnung zum aktuellen Pipeline-Lauf sind
-erforderlich. Erst nach gemeinsamer Validierung werden beide Projektversionen
+Bridge-Fix, die eindeutige Zuordnung zum aktuellen Pipeline-Lauf und eine
+ablaufsichere Discard-Transaktion sind erforderlich. Die alte Discard-Aktion
+ist entfernt; bis zum Nachweis des gekoppelten Vertrags bleibt der Filter aus.
+Erst nach gemeinsamer Validierung werden beide Projektversionen
 auf `1.4.5` gesetzt und als Paar unter `v1.4.5` veröffentlicht. Die jeweiligen
 Release-Notes verlinken sich direkt über die unveränderlichen Tag-URLs:
 

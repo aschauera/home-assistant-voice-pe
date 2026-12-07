@@ -164,44 +164,95 @@ bei dessen Ende sowie bei Sessionstart, normalem Ende, Fehler und Neustart wird
 Überlauf bleibt der Marker neutral. Ein leerer, unbekannter oder nicht
 verfügbarer Zustand ist ebenfalls neutral.
 
-Der Sensorstand ist **kein Pipeline-Run-ID**: VAD-Ereignis und Sensorupdate
-laufen asynchron über die Native API. Das Update kann erst nach Beginn der
-Intent-Verarbeitung eintreffen; ein vorheriger Wert kann noch zwischengespeichert
-sein. Eine Conversation-ID kann auch nach Sessionende wiederverwendet werden.
-Deshalb darf die Bridge den Stand nicht allein anhand des aktuellen Werts,
-eines Zeitfensters oder der Conversation-ID als Follow-up klassifizieren.
-Sie muss Gerät, Session und aktuellen Pipeline-Lauf eindeutig korrelieren,
-einen vollständig beobachteten Übergang vom initialen Turn zu jedem Folgeturn
-nachweisen und fehlende, doppelte, verspätete oder widersprüchliche Ereignisse
-sowie Neustarts und Verbindungsabbrüche verwerfen. Ohne diesen Nachweis ist
-immer normal weiterzuleiten (fail-open). Die Firmware liefert derzeit keine
-Pipeline-Run-ID; ob eine sichere Korrelation möglich ist, muss der gekoppelte
-Bridge-Fix nachweisen. Bis dahin bleibt der Filter ausgeschaltet.
+Der Marker ist **ausschließlich diagnostisch** und darf nicht als
+Filterberechtigung verwendet werden. Die bestehende Schnittstelle liefert
+keine an den Marker gebundene Pipeline-Run-ID oder Transkriptidentität:
+`VoiceAssistantRequest` überträgt eine wiederverwendbare Conversation-ID,
+`RUN_START` liefert der Firmware keine Run-ID und `STT_END` nur Text, den die
+Komponente bei mehr als 500 Zeichen kürzt. Sensoraktualisierung und HA-Routing
+laufen asynchron; Reihenfolge, Zeitfenster und Conversation-ID belegen daher
+keine gemeinsame Herkunft. Auch eine beobachtete Markerfolge ist kein Nachweis.
 
-Nur nach lokalem Intent-/Sentence-Routing und vor ACK oder Remote-Anfrage darf
-die Bridge einen eindeutig zugeordneten Folgeturn heuristisch verwerfen.
-Sie ruft dafür am **selben** ESPHome-Gerät die Native-API-Aktion
-`dialog_discard_follow_up` mit dem exakt beobachteten `marker` auf. Die Firmware
-akzeptiert sie nur für die aktive Session und den noch aktuellen Index ab `2`;
-ein veralteter Marker beendet keine neue Session. Nach Aufruf des Endpfads
-veröffentlicht der Diagnosetextsensor `Dialog discard result` denselben Marker
-als Bestätigung; bei Sessionstart und Neustart wird er auf `0` gesetzt. Die
-Bridge muss eine neue passende Bestätigung abwarten, bevor sie das stille
-Ergebnis abschließt. Eine fehlende oder verspätete Bestätigung ist kein Beweis,
-dass der Stop ausgeführt wurde; das Timeout- und Abbruchverhalten ist im
-Bridge-Fix zu testen. Die Aktion verwendet den normalen stillen Endpfad mit
-orangefarbenem Abschlussimpuls, ohne Timeout-Ton.
-Ein `continue_conversation=false` allein stoppt den Continuous-Modus nicht.
-Die Bridge muss zusätzlich ein stilles Ergebnis ohne ACK, Nanobot-Event,
-LLM-Aufruf, TTS oder Notification liefern. Die korrekte Reihenfolge, die
-Latenzgrenze und das Zusammenspiel mit der Aktion müssen durch Bridge- und
-Pipeline-Tests sowie gemeinsame Hardwarevalidierung nachgewiesen werden.
+Die frühere Aktion `dialog_discard_follow_up` und ihr Ergebnissensor sind
+entfernt: Ein nach Bridge-Timeout verspätet eintreffender Aufruf konnte noch
+stoppen, und `script.execute` bestätigte nicht den Abschluss des Endpfads.
+Es gibt derzeit weder ein Discard-Protokoll noch einen stillen Filter. Die
+Bridge muss `followUpFilter: off` verwenden; bei fehlender Capability wird
+normal geroutet. `Ciao` und das lokale Intent-/Sentence-Routing bleiben
+unverändert.
 
-Der Filter wird in der Bridge über `followUpFilter` (`off`, `heuristic` oder
-`heuristic+llm`) und die zugehörigen Grenzwerte konfiguriert. Bis zur
-gemeinsamen Validierung ist `off` erforderlich. Insbesondere müssen echte
-Antworten auf Rückfragen erhalten bleiben; die bestehende exakte `Ciao`-
-Exit-Logik wird nicht verändert.
+### Erforderlicher gekoppelter Vertrag vor Aktivierung
+
+Die folgenden Änderungen sind **noch nicht implementiert**. Sie erfordern eine
+Erweiterung der HA-Assist-/ESPHome-Schnittstelle und des gekoppelten
+Bridge-Fixes; ein zusätzlicher Sensor oder eine unverbindliche Zeitgrenze reicht
+nicht:
+
+1. HA erzeugt für jeden Pipeline-Lauf eine eindeutige, nicht wiederverwendete
+   Run-ID und bindet sie an das authentifizierte ESPHome-Ursprungsgerät. Die
+   Firmware überträgt ihre Sessionnonce, Generation und Turnindex für genau
+   diesen Lauf als Teil des Laufprotokolls, nicht als separaten Sensorstand.
+   Sie ordnet den Index genau einmal beim Start des jeweiligen Pipeline-Laufs
+   zu, einschließlich des initialen Wake-Turns mit Index `1`; fehlgeschlagene
+   oder abgebrochene Läufe dürfen keinen späteren Wake-Turn als Follow-up
+   ausweisen. Der bisherige VAD-Zähler allein belegt diese Zuordnung nicht.
+   HA muss diese Bindung über die STT- und Intent-Phase unverändert an die
+   Conversation-Integration weiterreichen. Kein Mapping über
+   `conversation_id`, Empfangsreihenfolge oder geratenes Timing.
+2. HA bindet die vollständige, exakt an den Agenten übergebene UTF-8-
+   Transkript-Bytefolge an denselben Lauf, etwa mittels SHA-256 über genau diese
+   Bytes mit expliziter Längen- und Kodierungsdefinition. Die Bridge prüft den
+   Digest über den tatsächlich zu filternden Text. Kein Logging des Textes
+   oder Digest als Ersatz für die Bindung; Abschneiden, Normalisierung oder
+   unterschiedliche Versionen müssen explizit erkannt werden.
+3. Nach lokalem Routing und vor ACK/Remote-Aufruf darf die Bridge nur bei
+   gültigem vollständigem Tupel `(origin, run_id, transcript_digest, nonce,
+   generation, index)` und Index `>= 2` eine neue einmalige Transaktions-ID
+   beantragen. Der initiale Wake-Turn und alle fehlenden, doppelten,
+   inkonsistenten oder nicht authentifizierten Angaben laufen ungefiltert.
+4. Ein verbindliches, von HA und Firmware gemeinsam implementiertes
+   Zustandsprotokoll muss `prepare`, atomar geprüftes `commit`, `abort` und
+   ein endgültiges, transaktions- und tupelgebundenes Ergebnis besitzen.
+   Die Firmware prüft beim Commit atomar das gesamte Tupel, aktiven Lauf,
+   Session, Index `>= 2`, nicht verbrauchte Transaktions-ID und Gültigkeit;
+   doppelte Requests dürfen niemals einen zweiten Endpfad ausführen. Abort
+   und Commit müssen linearisiert werden: Nach bestätigtem Abort oder sicher
+   abgelaufener Autorisierung darf ein verspäteter Commit nicht mehr wirken.
+   Ein lokaler Bridge-Timer, Fire-and-forget-Abort oder Quarantäne eines
+   Markers erfüllt das nicht.
+5. Ein `COMMITTED`-Beleg darf erst nach vollständig ausgeführtem normalen
+   stillen Endpfad einschließlich Stop des Continuous-Modus und LED-Endfeedback
+   erzeugt werden; er enthält Transaktions-ID und vollständige Bindung. Der
+   Beleg muss zuverlässig dem richtigen Lauf zugeordnet und gegen Replay
+   geschützt sein. Erst dann darf die Bridge ein stilles Ergebnis mit
+   `continue_conversation=false` ausgeben. Diese Flagge allein stoppt den
+   Continuous-Modus nicht. Keine Remote-Bestätigung, Nanobot-Event, LLM,
+   TTS oder Notification für einen bestätigten Discard.
+6. Timeout, Abort, Verbindungsabbruch und Neustart benötigen einen
+   **nachweisbaren Fence**: Vor fail-open in den Remote-Pfad muss verbindlich
+   feststehen, dass der Commit weder bereits erfolgt ist noch später erfolgen
+   kann. Dazu sind bestätigter Abort oder eine geräteseitig erzwungene,
+   zeitlich konservativ nachweisbare Ablaufgrenze und abrufbare terminale
+   Ergebnisse nötig. Bei verlorener Commit-Bestätigung, Partition oder
+   Neustart ist der Ausgang ohne dauerhaft rekonstruierbaren Status ungewiss.
+   In diesem Fall darf die Bridge weder einen erfolgreichen Discard behaupten
+   noch gleichzeitig remote fortfahren und einen späteren Stop riskieren.
+   Wird diese Ungewissheit nicht aufgelöst, ist die Fähigkeit bereits vor
+   `prepare` deaktiviert zu lassen. Sofortiges Fail-open bei beliebigem
+   Disconnect und gleichzeitig garantierter Ausschluss eines schon erfolgten
+   Commits sind ohne zusätzliche gemeinsame Autorität nicht erreichbar.
+
+Vor Freigabe müssen gekoppelte Firmware-, Bridge- und Pipeline-Tests
+verschiedene Geräte und gleiche Texte in verschiedenen Läufen, Index `1`,
+lokale Intents, echte Rückfrageantworten, doppelte und widersprüchliche
+Nachrichten, Timeout vor und nach Commit, Abort/Commit-Rennen, späte Ergebnisse,
+verlorene Bestätigungen, Reconnect, Neustart und wiederverwendete Conversation-ID
+abdecken. Sie müssen beweisen, dass nach Fence/Abort kein späterer Stop wirkt
+und ein bereits erfolgter Commit nicht als Fail-open behandelt wird. Das
+300-ms-Ziel einschließlich Endpfad und Quittung ist separat nachzuweisen;
+der derzeitige normale LED-Endpfad enthält bereits eine Verzögerung von 300 ms.
+Ohne diese Nachweise bleibt der Filter aus; die gemeinsame Hardwarevalidierung
+und die Release-Freigabe stehen ebenfalls aus.
 
 ## Schutz gegen TTS-Selbsthören
 
