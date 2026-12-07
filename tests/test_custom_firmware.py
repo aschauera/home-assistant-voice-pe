@@ -361,8 +361,8 @@ class CustomFirmwareContractTest(unittest.TestCase):
         for name in ("home-assistant-voice.factory.yaml", "home-assistant-voice.8mb.yaml"):
             self.assertIn("version: 1.4.5", (ROOT / name).read_text(encoding="utf-8"))
         for name in ("AGENTS.md", "README.md", "docs/release-pairing.md", "docs/ota-flashing.md"):
-            self.assertIn("1.4.4", (ROOT / name).read_text(encoding="utf-8"))
-            self.assertIn("v1.4.4", (ROOT / name).read_text(encoding="utf-8"))
+            self.assertIn("1.4.5", (ROOT / name).read_text(encoding="utf-8"))
+            self.assertIn("v1.4.5", (ROOT / name).read_text(encoding="utf-8"))
 
     def test_dialog_led_and_diagnostic_states_are_documented(self) -> None:
         for state in (

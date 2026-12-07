@@ -6,11 +6,12 @@ The upstream project remains available at
 [`esphome/home-assistant-voice-pe`](https://github.com/esphome/home-assistant-voice-pe).
 
 > [!IMPORTANT]
-> Das aktuelle gekoppelte Pre-Release ist Firmware [`v1.4.4`](https://github.com/aschauera/home-assistant-voice-pe/releases/tag/v1.4.4) zusammen mit HA Voice Bridge [`v1.4.4`](https://github.com/aschauera/NanoBotSkills/releases/tag/v1.4.4). Beide verwenden dieselbe SemVer und denselben `v`-Tag. Bis zur gemeinsamen Hardwarevalidierung bleiben beide Pre-Releases; historische Releases wie Firmware `0.2.1` und Bridge `v1.4.1` bleiben unverändert.
+> Das aktuelle gekoppelte Pre-Release ist Firmware [`v1.4.5`](https://github.com/aschauera/home-assistant-voice-pe/releases/tag/v1.4.5) zusammen mit HA Voice Bridge [`v1.4.5`](https://github.com/aschauera/NanoBotSkills/releases/tag/v1.4.5). Beide verwenden dieselbe SemVer und denselben `v`-Tag. Bis zur gemeinsamen Hardwarevalidierung bleiben beide Pre-Releases; historische Releases wie Firmware `0.2.1` und Bridge `v1.4.1` bleiben unverändert.
 
-Die nächste Kopplung wird als `1.4.5-dev` entwickelt; `v1.4.5` ist noch kein
-freigegebenes Paar. Die Follow-up-Filterung benötigt den gesonderten Bridge-Fix
-und ist durch diese Firmware allein nicht aktiv.
+Das gekoppelte `v1.4.5`-Pre-Release ergänzt den standardmäßig ausgeschalteten
+Follow-up-Fragmentfilter. Die Firmware stellt Marker und abgesicherten
+Discard-Endpfad bereit; aktiv wird die Funktion ausschließlich zusammen mit der
+Bridge desselben Versionspaars.
 
 ## Offener Dialogmodus
 

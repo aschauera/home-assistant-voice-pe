@@ -1,6 +1,6 @@
 # Release-Pairing: Voice-PE-Firmware und HA Voice Bridge
 
-Die Open-Mic-Funktion besteht aus Firmware und Bridge. Beide Komponenten werden getrennt veröffentlicht, aber als ausdrücklich kompatibles Paar betrieben. Für alle künftigen Paare gilt: Beide Seiten haben dieselbe SemVer und denselben `v`-Tag. Die Firmware-Projektversion lautet beispielsweise `1.4.4`, während Firmware und Bridge beide unter dem GitHub-Tag `v1.4.4` veröffentlicht werden.
+Die Open-Mic-Funktion besteht aus Firmware und Bridge. Beide Komponenten werden getrennt veröffentlicht, aber als ausdrücklich kompatibles Paar betrieben. Für alle künftigen Paare gilt: Beide Seiten haben dieselbe SemVer und denselben `v`-Tag. Die Firmware-Projektversion lautet beispielsweise `1.4.5`, während Firmware und Bridge beide unter dem GitHub-Tag `v1.4.5` veröffentlicht werden.
 
 ## Letztes historisches Release-Paar
 
@@ -16,32 +16,29 @@ bleibt unverändert. Die identische Versionsregel gilt ab dem nächsten Paar.
 
 | Komponente | Default-Branch | Release |
 |---|---|---|
-| Voice-PE-Firmware | `dev` | [`v1.4.4`](https://github.com/aschauera/home-assistant-voice-pe/releases/tag/v1.4.4) |
-| HA Voice Bridge | `main` | [`v1.4.4`](https://github.com/aschauera/NanoBotSkills/releases/tag/v1.4.4) |
+| Voice-PE-Firmware | `dev` | [`v1.4.5`](https://github.com/aschauera/home-assistant-voice-pe/releases/tag/v1.4.5) |
+| HA Voice Bridge | `main` | [`v1.4.5`](https://github.com/aschauera/NanoBotSkills/releases/tag/v1.4.5) |
 
-Beide Komponenten verwenden Version `1.4.4` und denselben Tag `v1.4.4`.
+Beide Komponenten verwenden Version `1.4.5` und denselben Tag `v1.4.5`.
 Da der neue LED-, Timeout-, Audio- und Fast-Path-Stack noch nicht gemeinsam auf
 der produktiven Kitchen Voice PE hardwarevalidiert wurde, bleiben beide
 Veröffentlichungen zunächst Pre-Releases.
 
-## Nächstes Paar in Entwicklung
+## Follow-up-Filter in 1.4.5
 
-Firmware und Bridge werden für den Follow-up-Filter zunächst als `1.4.5-dev`
-entwickelt. Der Firmware-Marker allein filtert keine Anfragen; der gekoppelte
-Bridge-Fix nutzt einen konservativen Best-Effort-Vertrag und bleibt bis zur
-gemeinsamen Hardwarevalidierung standardmäßig `off`. Pipeline-/Transkriptbindung
-und Timeout-Fencing sind nicht garantiert; die Grenzen stehen in
-[`dialogmodus.md`](dialogmodus.md).
-Erst nach gemeinsamer Validierung werden beide Projektversionen
-auf `1.4.5` gesetzt und als Paar unter `v1.4.5` veröffentlicht. Die jeweiligen
-Release-Notes verlinken sich direkt über die unveränderlichen Tag-URLs:
+Der Firmware-Marker allein filtert keine Anfragen; der gekoppelte Bridge-Fix
+nutzt einen konservativen Best-Effort-Vertrag und bleibt bis zur gemeinsamen
+Hardwarevalidierung standardmäßig `off`. Pipeline-/Transkriptbindung und
+Timeout-Fencing sind nicht garantiert; die Grenzen stehen in
+[`dialogmodus.md`](dialogmodus.md). Beide Pre-Releases verlinken sich direkt
+über die unveränderlichen Tag-URLs:
 
 - `https://github.com/aschauera/home-assistant-voice-pe/releases/tag/v1.4.5`
 - `https://github.com/aschauera/NanoBotSkills/releases/tag/v1.4.5`
 
-Diese Ziel-URLs behaupten keine bereits erfolgte Veröffentlichung. Bis zur
-gemeinsamen Hardwarevalidierung bleiben beide Releases Draft oder Pre-Release;
-Merge, Release und Flash benötigen weiterhin die ausdrückliche Freigabe.
+Release und Deployment sind freigegeben; ein Firmware-Flash bleibt an die
+verifizierten Artefakte, den Rollback-Pfad und die explizite Flash-Bestätigung
+gebunden.
 
 ## Verbindliche Regel
 
@@ -58,7 +55,7 @@ Ein Verweis auf einen Branch oder auf `latest` reicht nicht, weil diese Ziele ve
 1. Kompatible Bridge-Version prüfen:
 
    ```bash
-   gh release view v1.4.4 \
+   gh release view v1.4.5 \
      --repo aschauera/NanoBotSkills \
      --json tagName,isPrerelease,targetCommitish,url
    ```
@@ -79,7 +76,7 @@ offiziellen ESPHome-Workflow ausschließlich
    und vollständig prüfen. Dabei wird lokal nicht kompiliert und nicht
    geflasht.
 6. Release-Notes müssen mindestens enthalten:
-   - Firmware-SemVer `1.4.4`, gemeinsamer Tag `v1.4.4` und Commit;
+   - Firmware-SemVer `1.4.5`, gemeinsamer Tag `v1.4.5` und Commit;
    - direkten Link zur kompatiblen Bridge-Version;
    - Status von Source-Tests und GitHub-Release-Build;
    - Prüfsumme des veröffentlichten OTA-Images;
@@ -99,7 +96,7 @@ Vor Veröffentlichung muss im Bridge-Repository die neueste kompatible Firmware 
 
 ```bash
 gh release list --repo aschauera/home-assistant-voice-pe --limit 20
-gh release view v1.4.4 \
+gh release view v1.4.5 \
   --repo aschauera/home-assistant-voice-pe \
   --json tagName,isPrerelease,targetCommitish,url
 ```

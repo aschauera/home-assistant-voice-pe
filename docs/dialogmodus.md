@@ -151,7 +151,7 @@ lösen daher keine Bestätigung aus.
 
 ## Vertrag für wake-freie Follow-up-Filterung
 
-Die Entwicklungsversion `1.4.5-dev` veröffentlicht den Diagnosetextsensor
+Version `1.4.5` veröffentlicht den Diagnosetextsensor
 `Dialog turn marker` des ESPHome-Geräts. `0` bedeutet neutral oder unbekannt.
 Während der Verarbeitung eines VAD-Turns lautet der Wert
 `v1/<Sessionnonce>/<Sessiongeneration>/<Turnindex>`: Index `1` ist der initiale
