@@ -102,6 +102,8 @@ class CustomFirmwareContractTest(unittest.TestCase):
         )[0]
         self.assertIn("id(dialog_session_generation)++", start)
         self.assertIn("id(dialog_turn_count) = 0", start)
+        self.assertEqual(4, start.count("random_uint32()"))
+        self.assertIn('id(dialog_discard_result).publish_state("0")', start)
         for section in (
             start,
             CONFIG.split("  - id: end_dialog_session\n", 1)[1].split("\n  - id: ", 1)[0],
@@ -115,6 +117,7 @@ class CustomFirmwareContractTest(unittest.TestCase):
         self.assertLess(vad.index("id(dialog_turn_count)++"), vad.index('\"v1/\"'))
         self.assertIn("id(dialog_session_generation) != 4294967295U", vad)
         self.assertIn("std::to_string(id(dialog_turn_count))", vad)
+        self.assertIn("id(dialog_session_nonce)", vad)
 
     def test_silent_dialog_end_requires_matching_follow_up_marker(self) -> None:
         action = CONFIG.split("    - action: dialog_discard_follow_up\n", 1)[1].split(
@@ -124,11 +127,16 @@ class CustomFirmwareContractTest(unittest.TestCase):
             "marker: string",
             "id(dialog_session_active)",
             "id(dialog_turn_count) >= 2",
+            "id(dialog_session_nonce)",
             "id(dialog_turn_marker).state == marker",
             "id: end_dialog_session",
             "idle_timeout: false",
+            "id(dialog_discard_result).publish_state(marker)",
         ):
             self.assertIn(expected, action)
+        self.assertLess(action.index("idle_timeout: false"), action.index(
+            "id(dialog_discard_result).publish_state(marker)"
+        ))
 
     def test_idle_timeout_is_rearmed_and_stopped_once_on_every_exit_path(self) -> None:
         self.assertEqual(CONFIG.count("- script.execute: dialog_idle_timeout"), 2)

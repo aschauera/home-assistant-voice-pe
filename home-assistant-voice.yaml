@@ -46,7 +46,9 @@ esphome:
   on_boot:
     priority: 375
     then:
-      - lambda: id(dialog_turn_marker).publish_state("0");
+      - lambda: |-
+          id(dialog_turn_marker).publish_state("0");
+          id(dialog_discard_result).publish_state("0");
       # Run the script to refresh the LED status
       - script.execute: control_leds
       - delay: 1s
@@ -136,13 +138,15 @@ api:
                 return id(dialog_session_active) && id(dialog_turn_count) >= 2 &&
                        id(dialog_session_generation) != 4294967295U &&
                        id(dialog_turn_count) < 255 &&
-                       marker == "v1/" + std::to_string(id(dialog_session_generation)) + "/" +
+                       marker == "v1/" + id(dialog_session_nonce) + "/" +
+                                     std::to_string(id(dialog_session_generation)) + "/" +
                                      std::to_string(id(dialog_turn_count)) &&
                        id(dialog_turn_marker).state == marker;
             then:
               - script.execute:
                   id: end_dialog_session
                   idle_timeout: false
+              - lambda: id(dialog_discard_result).publish_state(marker);
   on_client_connected:
     - script.execute: control_leds
   on_client_disconnected:
@@ -213,6 +217,9 @@ globals:
     type: uint32_t
     restore_value: no
     initial_value: '0'
+  - id: dialog_session_nonce
+    type: std::string
+    restore_value: no
   # Global variable tracking if the dial was recently touched.
   - id: dial_touched
     type: bool
@@ -1221,6 +1228,11 @@ power_supply:
 
 text_sensor:
   - platform: template
+    id: dialog_discard_result
+    name: Dialog discard result
+    entity_category: diagnostic
+    update_interval: never
+  - platform: template
     id: dialog_turn_marker
     name: Dialog turn marker
     entity_category: diagnostic
@@ -1326,7 +1338,11 @@ script:
                 id(dialog_turn_count) = 0;
                 if (id(dialog_session_generation) < 4294967295U)
                   id(dialog_session_generation)++;
+                id(dialog_session_nonce) =
+                    std::to_string(random_uint32()) + "-" + std::to_string(random_uint32()) + "-" +
+                    std::to_string(random_uint32()) + "-" + std::to_string(random_uint32());
                 id(dialog_turn_marker).publish_state("0");
+                id(dialog_discard_result).publish_state("0");
             - script.stop: dialog_idle_timeout
             - text_sensor.template.publish:
                 id: dialog_state
@@ -2531,7 +2547,8 @@ voice_assistant:
               if (id(dialog_turn_count) < 255) id(dialog_turn_count)++;
               if (id(dialog_session_generation) != 4294967295U && id(dialog_turn_count) < 255) {
                 id(dialog_turn_marker).publish_state(
-                    "v1/" + std::to_string(id(dialog_session_generation)) + "/" +
+                    "v1/" + id(dialog_session_nonce) + "/" +
+                    std::to_string(id(dialog_session_generation)) + "/" +
                     std::to_string(id(dialog_turn_count)));
               } else {
                 id(dialog_turn_marker).publish_state("0");

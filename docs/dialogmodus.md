@@ -154,9 +154,11 @@ lösen daher keine Bestätigung aus.
 Die Entwicklungsversion `1.4.5-dev` veröffentlicht den Diagnosetextsensor
 `Dialog turn marker` des ESPHome-Geräts. `0` bedeutet neutral oder unbekannt.
 Während der Verarbeitung eines VAD-Turns lautet der Wert
-`v1/<Sessiongeneration>/<Turnindex>`: Index `1` ist der initiale Wake-Turn,
-Index `2` und höher sind mögliche wake-freie Folgeturns. Die Generation steigt
-bei jedem Sessionstart, der Index bei `on_stt_vad_end`. Vor jedem Assist-Lauf,
+`v1/<Sessionnonce>/<Sessiongeneration>/<Turnindex>`: Index `1` ist der initiale
+Wake-Turn, Index `2` und höher sind mögliche wake-freie Folgeturns. Die Nonce
+besteht aus vier zufälligen 32-Bit-Werten und wird bei Sessionstart neu erzeugt,
+um Kollisionen auch nach Neustarts unwahrscheinlich zu machen. Die Generation
+steigt bei jedem Sessionstart, der Index bei `on_stt_vad_end`. Vor jedem Assist-Lauf,
 bei dessen Ende sowie bei Sessionstart, normalem Ende, Fehler und Neustart wird
 `0` veröffentlicht. Über Neustarts wird nichts wiederhergestellt; bei
 Überlauf bleibt der Marker neutral. Ein leerer, unbekannter oder nicht
@@ -181,8 +183,14 @@ die Bridge einen eindeutig zugeordneten Folgeturn heuristisch verwerfen.
 Sie ruft dafür am **selben** ESPHome-Gerät die Native-API-Aktion
 `dialog_discard_follow_up` mit dem exakt beobachteten `marker` auf. Die Firmware
 akzeptiert sie nur für die aktive Session und den noch aktuellen Index ab `2`;
-ein veralteter Marker beendet keine neue Session. Die Aktion verwendet den
-normalen stillen Endpfad mit orangefarbenem Abschlussimpuls, ohne Timeout-Ton.
+ein veralteter Marker beendet keine neue Session. Nach Aufruf des Endpfads
+veröffentlicht der Diagnosetextsensor `Dialog discard result` denselben Marker
+als Bestätigung; bei Sessionstart und Neustart wird er auf `0` gesetzt. Die
+Bridge muss eine neue passende Bestätigung abwarten, bevor sie das stille
+Ergebnis abschließt. Eine fehlende oder verspätete Bestätigung ist kein Beweis,
+dass der Stop ausgeführt wurde; das Timeout- und Abbruchverhalten ist im
+Bridge-Fix zu testen. Die Aktion verwendet den normalen stillen Endpfad mit
+orangefarbenem Abschlussimpuls, ohne Timeout-Ton.
 Ein `continue_conversation=false` allein stoppt den Continuous-Modus nicht.
 Die Bridge muss zusätzlich ein stilles Ergebnis ohne ACK, Nanobot-Event,
 LLM-Aufruf, TTS oder Notification liefern. Die korrekte Reihenfolge, die
