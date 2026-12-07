@@ -24,6 +24,22 @@ Da der neue LED-, Timeout-, Audio- und Fast-Path-Stack noch nicht gemeinsam auf
 der produktiven Kitchen Voice PE hardwarevalidiert wurde, bleiben beide
 Veröffentlichungen zunächst Pre-Releases.
 
+## Nächstes Paar in Entwicklung
+
+Firmware und Bridge werden für den Follow-up-Filter zunächst als `1.4.5-dev`
+entwickelt. Der Firmware-Marker allein filtert keine Anfragen; der gekoppelte
+Bridge-Fix und die eindeutige Zuordnung zum aktuellen Pipeline-Lauf sind
+erforderlich. Erst nach gemeinsamer Validierung werden beide Projektversionen
+auf `1.4.5` gesetzt und als Paar unter `v1.4.5` veröffentlicht. Die jeweiligen
+Release-Notes verlinken sich direkt über die unveränderlichen Tag-URLs:
+
+- `https://github.com/aschauera/home-assistant-voice-pe/releases/tag/v1.4.5`
+- `https://github.com/aschauera/NanoBotSkills/releases/tag/v1.4.5`
+
+Diese Ziel-URLs behaupten keine bereits erfolgte Veröffentlichung. Bis zur
+gemeinsamen Hardwarevalidierung bleiben beide Releases Draft oder Pre-Release;
+Merge, Release und Flash benötigen weiterhin die ausdrückliche Freigabe.
+
 ## Verbindliche Regel
 
 Für jede neue Firmware-/Bridge-Veröffentlichung müssen SemVer und `v`-Tag auf

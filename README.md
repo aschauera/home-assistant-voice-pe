@@ -8,6 +8,10 @@ The upstream project remains available at
 > [!IMPORTANT]
 > Das aktuelle gekoppelte Pre-Release ist Firmware [`v1.4.4`](https://github.com/aschauera/home-assistant-voice-pe/releases/tag/v1.4.4) zusammen mit HA Voice Bridge [`v1.4.4`](https://github.com/aschauera/NanoBotSkills/releases/tag/v1.4.4). Beide verwenden dieselbe SemVer und denselben `v`-Tag. Bis zur gemeinsamen Hardwarevalidierung bleiben beide Pre-Releases; historische Releases wie Firmware `0.2.1` und Bridge `v1.4.1` bleiben unverändert.
 
+Die nächste Kopplung wird als `1.4.5-dev` entwickelt; `v1.4.5` ist noch kein
+freigegebenes Paar. Die Follow-up-Filterung benötigt den gesonderten Bridge-Fix
+und ist durch diese Firmware allein nicht aktiv.
+
 ## Offener Dialogmodus
 
 Die Custom Firmware unterstützt einen begrenzten halbduplexen Dialog über die
@@ -43,6 +47,12 @@ Eine eingebettete lokale Ansage „Einen Moment.“ kann über die ESPHome-Aktio
 `dialog_remote_ack` ausgelöst werden. Die Conversation-Agent-Integration muss
 diesen Hook erst nach erfolglosem Local-Intent-Routing aufrufen; die Firmware
 selbst kann lokal und remote nicht unterscheiden.
+
+Für den geplanten Follow-up-Filter stellt die Firmware den Diagnosesensor
+`Dialog turn marker` und die abgesicherte Aktion `dialog_discard_follow_up`
+bereit. Ein Sensorwert allein beweist nicht, zu welchem Assist-Lauf er gehört.
+Der Bridge-Vertrag verlangt eine eindeutige Laufzuordnung und fail-open bei
+unbekannten, verspäteten oder widersprüchlichen Zuständen.
 
 Architektur, Zustandsübergänge, LED-Prioritäten, Integrationsvertrag, Grenzen
 und Rollback sind in [`docs/dialogmodus.md`](docs/dialogmodus.md) dokumentiert.

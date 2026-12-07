@@ -149,6 +149,52 @@ Für die Nanobot-Integration bedeutet das:
 Lokale Home-Assistant-Aktionen erreichen `conversation.nanobot` nicht und
 lösen daher keine Bestätigung aus.
 
+## Vertrag für wake-freie Follow-up-Filterung
+
+Die Entwicklungsversion `1.4.5-dev` veröffentlicht den Diagnosetextsensor
+`Dialog turn marker` des ESPHome-Geräts. `0` bedeutet neutral oder unbekannt.
+Während der Verarbeitung eines VAD-Turns lautet der Wert
+`v1/<Sessiongeneration>/<Turnindex>`: Index `1` ist der initiale Wake-Turn,
+Index `2` und höher sind mögliche wake-freie Folgeturns. Die Generation steigt
+bei jedem Sessionstart, der Index bei `on_stt_vad_end`. Vor jedem Assist-Lauf,
+bei dessen Ende sowie bei Sessionstart, normalem Ende, Fehler und Neustart wird
+`0` veröffentlicht. Über Neustarts wird nichts wiederhergestellt; bei
+Überlauf bleibt der Marker neutral. Ein leerer, unbekannter oder nicht
+verfügbarer Zustand ist ebenfalls neutral.
+
+Der Sensorstand ist **kein Pipeline-Run-ID**: VAD-Ereignis und Sensorupdate
+laufen asynchron über die Native API. Das Update kann erst nach Beginn der
+Intent-Verarbeitung eintreffen; ein vorheriger Wert kann noch zwischengespeichert
+sein. Eine Conversation-ID kann auch nach Sessionende wiederverwendet werden.
+Deshalb darf die Bridge den Stand nicht allein anhand des aktuellen Werts,
+eines Zeitfensters oder der Conversation-ID als Follow-up klassifizieren.
+Sie muss Gerät, Session und aktuellen Pipeline-Lauf eindeutig korrelieren,
+einen vollständig beobachteten Übergang vom initialen Turn zu jedem Folgeturn
+nachweisen und fehlende, doppelte, verspätete oder widersprüchliche Ereignisse
+sowie Neustarts und Verbindungsabbrüche verwerfen. Ohne diesen Nachweis ist
+immer normal weiterzuleiten (fail-open). Die Firmware liefert derzeit keine
+Pipeline-Run-ID; ob eine sichere Korrelation möglich ist, muss der gekoppelte
+Bridge-Fix nachweisen. Bis dahin bleibt der Filter ausgeschaltet.
+
+Nur nach lokalem Intent-/Sentence-Routing und vor ACK oder Remote-Anfrage darf
+die Bridge einen eindeutig zugeordneten Folgeturn heuristisch verwerfen.
+Sie ruft dafür am **selben** ESPHome-Gerät die Native-API-Aktion
+`dialog_discard_follow_up` mit dem exakt beobachteten `marker` auf. Die Firmware
+akzeptiert sie nur für die aktive Session und den noch aktuellen Index ab `2`;
+ein veralteter Marker beendet keine neue Session. Die Aktion verwendet den
+normalen stillen Endpfad mit orangefarbenem Abschlussimpuls, ohne Timeout-Ton.
+Ein `continue_conversation=false` allein stoppt den Continuous-Modus nicht.
+Die Bridge muss zusätzlich ein stilles Ergebnis ohne ACK, Nanobot-Event,
+LLM-Aufruf, TTS oder Notification liefern. Die korrekte Reihenfolge, die
+Latenzgrenze und das Zusammenspiel mit der Aktion müssen durch Bridge- und
+Pipeline-Tests sowie gemeinsame Hardwarevalidierung nachgewiesen werden.
+
+Der Filter wird in der Bridge über `followUpFilter` (`off`, `heuristic` oder
+`heuristic+llm`) und die zugehörigen Grenzwerte konfiguriert. Bis zur
+gemeinsamen Validierung ist `off` erforderlich. Insbesondere müssen echte
+Antworten auf Rückfragen erhalten bleiben; die bestehende exakte `Ciao`-
+Exit-Logik wird nicht verändert.
+
 ## Schutz gegen TTS-Selbsthören
 
 ESPHome 2026.10.0 enthält noch den bekannten Playback-Start-Race aus
