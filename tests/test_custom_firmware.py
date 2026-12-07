@@ -118,17 +118,67 @@ class CustomFirmwareContractTest(unittest.TestCase):
         self.assertIn("std::to_string(id(dialog_turn_count))", vad)
         self.assertIn("id(dialog_session_nonce)", vad)
 
-    def test_no_unfenced_discard_action_or_success_receipt_is_exposed(self) -> None:
-        # Until the coupled transaction exists, no late, duplicate or replayed
-        # request can stop any turn, including after a timeout or restart.
-        for unsafe in (
-            "action: dialog_discard_follow_up",
-            "id: dialog_discard_result",
-            "id(dialog_discard_result)",
-        ):
-            self.assertFalse(unsafe in CONFIG, unsafe)
-        api = CONFIG.split("\napi:\n", 1)[1].split("\nota:\n", 1)[0]
-        self.assertNotIn("id: end_dialog_session", api)
+    def test_discard_action_guard_and_silent_end(self) -> None:
+        action = CONFIG.split("    - action: dialog_discard_follow_up\n", 1)[1].split(
+            "  on_client_connected:", 1
+        )[0]
+        guard = action.split("lambda: |-\n", 1)[1].split("            then:", 1)[0]
+        expression = " ".join(line.strip() for line in guard.splitlines())
+        self.assertTrue(expression.startswith("return ") and expression.endswith(";"))
+        expression = expression[7:-1]
+        substitutions = {
+            "id(dialog_session_active)": "active",
+            "id(dialog_turn_count)": "index",
+            "id(dialog_session_generation)": "generation",
+            "id(dialog_session_nonce)": "nonce",
+            "id(dialog_turn_marker).state": "current",
+            "std::to_string(generation)": "str(generation)",
+            "std::to_string(index)": "str(index)",
+            "4294967295U": "4294967295",
+            "&&": " and ",
+        }
+        for source, target in substitutions.items():
+            expression = expression.replace(source, target)
+        nonce = "1-2-3-4"
+        marker = f"v1/{nonce}/1/2"
+        cases = (
+            (True, 1, 1, nonce, f"v1/{nonce}/1/1", f"v1/{nonce}/1/1", False),
+            (True, 2, 1, nonce, marker, marker, True),
+            (True, 3, 1, nonce, f"v1/{nonce}/1/3", f"v1/{nonce}/1/3", True),
+            (False, 2, 1, nonce, marker, marker, False),
+            (True, 2, 1, nonce, marker, "0", False),
+            (True, 2, 1, nonce, marker, "wrong", False),
+            (True, 2, 2, nonce, f"v1/{nonce}/2/2", marker, False),
+            (True, 2, 1, "new", "v1/new/1/2", marker, False),
+            (True, 2, 4294967295, nonce, marker, marker, False),
+            (True, 255, 1, nonce, marker, marker, False),
+            (True, 2, 1, nonce, marker, "0", False),
+        )
+        for active, index, generation, nonce, current, marker, expected in cases:
+            with self.subTest(active=active, index=index, current=current, marker=marker):
+                actual = eval(expression, {"__builtins__": {}, "str": str}, locals())
+                self.assertEqual(expected, actual)
+        self.assertIn("id: end_dialog_session", action)
+        self.assertIn("idle_timeout: false", action)
+        self.assertLess(action.index("idle_timeout: false"), action.index(
+            "id(dialog_discard_result).publish_state(marker)"
+        ))
+
+    def test_marker_and_result_reset_at_boundaries(self) -> None:
+        boundaries = (
+            CONFIG.split("  on_boot:\n", 1)[1].split("\nesp32:", 1)[0],
+            *(CONFIG.split(f"  - id: {script}\n", 1)[1].split("\n  - id: ", 1)[0]
+              for script in ("start_dialog_session", "end_dialog_session", "fail_dialog_session")),
+            CONFIG.split("voice_assistant:\n  id: va\n", 1)[1].split("  on_error:", 1)[0].split(
+                "  on_client_disconnected:", 1
+            )[1],
+            *(CONFIG.split(f"  {event}:\n", 1)[1].split(f"  {next_event}:", 1)[0]
+              for event, next_event in (("on_error", "on_start"), ("on_start", "on_idle"),
+                                        ("on_end", "on_timer_finished"))),
+        )
+        for boundary in boundaries:
+            for sensor in ("dialog_turn_marker", "dialog_discard_result"):
+                self.assertIn(f'id({sensor}).publish_state("0")', boundary)
 
     def test_existing_pipeline_events_do_not_prove_turn_and_transcript_binding(self) -> None:
         component = (ROOT / "custom_components/voice_assistant/voice_assistant.cpp").read_text(
@@ -144,18 +194,6 @@ class CustomFirmwareContractTest(unittest.TestCase):
         self.assertIn('arg.name == "text"', stt)
         self.assertIn("text.resize(497)", stt)
         self.assertNotIn("run_id", stt)
-
-    def test_filter_remains_disabled_until_fenced_transaction_is_implemented(self) -> None:
-        for expected in (
-            "ausschließlich diagnostisch",
-            "followUpFilter: off",
-            "Timeout vor und nach Commit",
-            "Abort/Commit-Rennen",
-            "verlorene Bestätigungen",
-            "wiederverwendete Conversation-ID",
-            "nach Fence/Abort kein späterer Stop",
-        ):
-            self.assertIn(expected, DOC)
 
     def test_idle_timeout_is_rearmed_and_stopped_once_on_every_exit_path(self) -> None:
         self.assertEqual(CONFIG.count("- script.execute: dialog_idle_timeout"), 2)
@@ -236,7 +274,7 @@ class CustomFirmwareContractTest(unittest.TestCase):
         )
         self.assertIn("timeout: 1s", end_session)
         self.assertEqual(CONFIG.count("idle_timeout: true"), 1)
-        self.assertEqual(CONFIG.count("idle_timeout: false"), 8)
+        self.assertEqual(CONFIG.count("idle_timeout: false"), 9)
 
         failure = CONFIG.split("  - id: fail_dialog_session\n", 1)[1].split(
             "\n  - id: ", 1
