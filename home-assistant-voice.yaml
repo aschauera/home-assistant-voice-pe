@@ -46,6 +46,7 @@ esphome:
   on_boot:
     priority: 375
     then:
+      - lambda: id(dialog_turn_marker).publish_state("0");
       # Run the script to refresh the LED status
       - script.execute: control_leds
       - delay: 1s
@@ -124,6 +125,24 @@ api:
               lambda: return id(dialog_session_active) && !id(master_mute_switch).state;
             then:
               - script.execute: play_dialog_remote_ack
+    - action: dialog_discard_follow_up
+      description: Silently end the dialog only for the matching follow-up turn
+      variables:
+        marker: string
+      then:
+        - if:
+            condition:
+              lambda: |-
+                return id(dialog_session_active) && id(dialog_turn_count) >= 2 &&
+                       id(dialog_session_generation) != 4294967295U &&
+                       id(dialog_turn_count) < 255 &&
+                       marker == "v1/" + std::to_string(id(dialog_session_generation)) + "/" +
+                                     std::to_string(id(dialog_turn_count)) &&
+                       id(dialog_turn_marker).state == marker;
+            then:
+              - script.execute:
+                  id: end_dialog_session
+                  idle_timeout: false
   on_client_connected:
     - script.execute: control_leds
   on_client_disconnected:
@@ -188,6 +207,10 @@ globals:
     initial_value: 'false'
   - id: dialog_turn_count
     type: uint8_t
+    restore_value: no
+    initial_value: '0'
+  - id: dialog_session_generation
+    type: uint32_t
     restore_value: no
     initial_value: '0'
   # Global variable tracking if the dial was recently touched.
@@ -1198,6 +1221,11 @@ power_supply:
 
 text_sensor:
   - platform: template
+    id: dialog_turn_marker
+    name: Dialog turn marker
+    entity_category: diagnostic
+    update_interval: never
+  - platform: template
     id: dialog_state
     name: Dialog state
     icon: "mdi:state-machine"
@@ -1296,6 +1324,9 @@ script:
                 id(dialog_session_active) = true;
                 id(dialog_exit_requested) = false;
                 id(dialog_turn_count) = 0;
+                if (id(dialog_session_generation) < 4294967295U)
+                  id(dialog_session_generation)++;
+                id(dialog_turn_marker).publish_state("0");
             - script.stop: dialog_idle_timeout
             - text_sensor.template.publish:
                 id: dialog_state
@@ -1321,6 +1352,7 @@ script:
           id(dialog_session_active) = false;
           id(dialog_exit_requested) = false;
           id(dialog_turn_count) = 0;
+          id(dialog_turn_marker).publish_state("0");
       - text_sensor.template.publish:
           id: dialog_state
           state: "ending"
@@ -1380,6 +1412,7 @@ script:
           id(dialog_session_active) = false;
           id(dialog_exit_requested) = false;
           id(dialog_turn_count) = 0;
+          id(dialog_turn_marker).publish_state("0");
       - script.stop: dialog_idle_timeout
       - script.stop: dialog_session_timeout
       - script.stop: dialog_end_after_response
@@ -2439,6 +2472,7 @@ voice_assistant:
               sound_file: "error_cloud_expired"
   # When the voice assistant starts: Play a wake up sound, duck audio.
   on_start:
+    - lambda: id(dialog_turn_marker).publish_state("0");
     - mixer_speaker.apply_ducking:
         id: media_mixing_input
         decibel_reduction: 20  # Number of dB quieter; higher implies more quiet, 0 implies full volume
@@ -2493,7 +2527,15 @@ voice_assistant:
         condition:
           lambda: return id(dialog_session_active);
         then:
-          - lambda: id(dialog_turn_count)++;
+          - lambda: |-
+              if (id(dialog_turn_count) < 255) id(dialog_turn_count)++;
+              if (id(dialog_session_generation) != 4294967295U && id(dialog_turn_count) < 255) {
+                id(dialog_turn_marker).publish_state(
+                    "v1/" + std::to_string(id(dialog_session_generation)) + "/" +
+                    std::to_string(id(dialog_turn_count)));
+              } else {
+                id(dialog_turn_marker).publish_state("0");
+              }
           - text_sensor.template.publish:
               id: dialog_state
               state: "processing"
@@ -2614,6 +2656,7 @@ voice_assistant:
   # In open-dialog mode ducking and LEDs stay active between runs. In normal
   # one-shot mode preserve the stock teardown behavior.
   on_end:
+    - lambda: id(dialog_turn_marker).publish_state("0");
     - if:
         condition:
           lambda: return !id(dialog_session_active);

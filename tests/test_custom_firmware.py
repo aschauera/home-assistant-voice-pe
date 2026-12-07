@@ -90,6 +90,45 @@ class CustomFirmwareContractTest(unittest.TestCase):
         ):
             self.assertIn(expected, CONFIG)
 
+    def test_follow_up_marker_is_scoped_to_a_processing_turn(self) -> None:
+        sensor = CONFIG.split("    id: dialog_turn_marker\n", 1)[1].split(
+            "\nsensor:\n", 1
+        )[0]
+        self.assertIn("name: Dialog turn marker", sensor)
+        self.assertIn("update_interval: never", sensor)
+        start = CONFIG.split("  - id: start_dialog_session\n", 1)[1].split(
+            "\n  - id: ", 1
+        )[0]
+        self.assertIn("id(dialog_session_generation)++", start)
+        self.assertIn("id(dialog_turn_count) = 0", start)
+        for section in (
+            start,
+            CONFIG.split("  - id: end_dialog_session\n", 1)[1].split("\n  - id: ", 1)[0],
+            CONFIG.split("  - id: fail_dialog_session\n", 1)[1].split("\n  - id: ", 1)[0],
+            CONFIG.split("  on_start:\n", 1)[1].split("  on_idle:", 1)[0],
+            CONFIG.split("  on_end:\n", 1)[1].split("  on_timer_finished:", 1)[0],
+        ):
+            self.assertIn('id(dialog_turn_marker).publish_state("0")', section)
+        vad = CONFIG.split("  on_stt_vad_end:\n", 1)[1].split("  on_stt_end:", 1)[0]
+        self.assertIn("lambda: return id(dialog_session_active);", vad)
+        self.assertLess(vad.index("id(dialog_turn_count)++"), vad.index('\"v1/\"'))
+        self.assertIn("id(dialog_session_generation) != 4294967295U", vad)
+        self.assertIn("std::to_string(id(dialog_turn_count))", vad)
+
+    def test_silent_dialog_end_requires_matching_follow_up_marker(self) -> None:
+        action = CONFIG.split("    - action: dialog_discard_follow_up\n", 1)[1].split(
+            "  on_client_connected:", 1
+        )[0]
+        for expected in (
+            "marker: string",
+            "id(dialog_session_active)",
+            "id(dialog_turn_count) >= 2",
+            "id(dialog_turn_marker).state == marker",
+            "id: end_dialog_session",
+            "idle_timeout: false",
+        ):
+            self.assertIn(expected, action)
+
     def test_idle_timeout_is_rearmed_and_stopped_once_on_every_exit_path(self) -> None:
         self.assertEqual(CONFIG.count("- script.execute: dialog_idle_timeout"), 2)
         for event, next_event, state in (
@@ -169,7 +208,7 @@ class CustomFirmwareContractTest(unittest.TestCase):
         )
         self.assertIn("timeout: 1s", end_session)
         self.assertEqual(CONFIG.count("idle_timeout: true"), 1)
-        self.assertEqual(CONFIG.count("idle_timeout: false"), 8)
+        self.assertEqual(CONFIG.count("idle_timeout: false"), 9)
 
         failure = CONFIG.split("  - id: fail_dialog_session\n", 1)[1].split(
             "\n  - id: ", 1
