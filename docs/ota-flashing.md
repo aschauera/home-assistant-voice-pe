@@ -8,7 +8,7 @@ Firmwarevariante: `home-assistant-voice.factory.yaml` für das normale 16-MB
 Home Assistant Voice Preview Edition.
 
 Das historische Pre-Release `v1.4.3` war der erste Build dieses Ablaufs. Das
-aktuelle gekoppelte Pre-Release `v1.4.4` verwendet ebenfalls Metadatenschema 2
+aktuelle gekoppelte Pre-Release `v1.4.5` verwendet ebenfalls Metadatenschema 2
 und enthält die hier beschriebenen, unveränderlich geprüften Binärartefakte.
 
 ## Sicherheitsgrenzen
